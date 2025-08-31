@@ -62,14 +62,14 @@ if __name__ == "__main__":
         canny_output_path = process_image_with_canny(file_path, ruta_canny_salida)
         
         if canny_output_path is None:
-            print(f"    🚫 No se pudo generar bordes Canny para {name}. Saltando máscara de borde.")
+            print(f"🚫 No se pudo generar bordes Canny para {name}. Saltando máscara de borde.")
             continue
         
         # Cargar la imagen Canny generada para pasarla a generate_border
         print("Cargando imagen Canny para procesamiento...")
         img_canny = cv2.imread(str(canny_output_path), cv2.IMREAD_GRAYSCALE)
         if img_canny is None:
-            print(f"    🚫 Error al cargar la imagen Canny guardada: {canny_output_path}. Saltando máscara de borde.")
+            print(f"🚫 Error al cargar la imagen Canny guardada: {canny_output_path}. Saltando máscara de borde.")
             continue
 
         # Asegurarse de que la imagen Canny sea binaria para generate_border

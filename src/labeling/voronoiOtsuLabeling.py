@@ -23,9 +23,9 @@ print("python version is: ", sys.version)
 from matplotlib import pyplot as plt
 import numpy as np
 import pyclesperanto_prototype as cle #type: ignore
-from skimage import exposure, img_as_ubyte
-from skimage import io
-from skimage.color import rgb2gray
+from skimage import exposure, img_as_ubyte #type: ignore
+from skimage import io #type: ignore
+from skimage.color import rgb2gray #type: ignore
 
 #Read the input image
 img = io.imread('results/borderMasks/FT_500X_A_3_border.jpg')
@@ -77,7 +77,7 @@ print("Total objects detected are: ", num_objects)
 
 #Save segmented image to disk
 # save image to disk
-from skimage.io import imsave
+from skimage.io import imsave #type: ignore
 segmented_array = cle.pull(segmented_excl_edges)
 #This is a uint32 labeled image with each object given an integer value.
 plt.imshow(segmented_array)  
@@ -138,7 +138,7 @@ stats_table = pd.DataFrame(statistics)
 print(stats_table.describe())
 print(stats_table.columns)
 
-import seaborn as sns
+import seaborn as sns #type: ignore
 sns.kdeplot(stats_table['area'], shade=True)
 
 sns.kdeplot(stats_table['mean_intensity'], shade=True)
