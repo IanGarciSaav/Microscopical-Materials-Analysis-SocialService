@@ -1,10 +1,16 @@
-numpy>=1.21.0
-opencv-python>=4.5.0
-Pillow>=8.0.0
-scipy>=1.7.0
-matplotlib>=3.4.0
-pyclesperanto-prototype>=0.12.0
-scikit-image>=0.18.0
-pandas>=1.3.0
-seaborn>=0.11.0
+# Core scientific computing libraries
+numpy>=2.0.0
+opencv-python>=4.12.0
+Pillow>=10.0.0
+scipy>=1.10.0
+matplotlib>=3.7.0
+
+# Image processing libraries
+scikit-image>=0.20.0
+
+# Data analysis and visualization
+pandas>=2.0.0
+seaborn>=0.12.0
+
+# Interactive visualization
 stackview>=0.4.0 
