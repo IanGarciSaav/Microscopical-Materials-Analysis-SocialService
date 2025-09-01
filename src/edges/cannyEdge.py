@@ -103,7 +103,6 @@ def process_image_with_canny(input_image_path, output_directory):
     # Guardar la imagen de bordes
     output_file_path = output_directory / f"{name}_canny.jpg"
     cv2.imwrite(str(output_file_path), edges)
-    print(f"   ✅ Bordes Canny guardados en: {output_file_path}")
     return output_file_path
 
 # Se elimina el bloque if __name__ == '__main__': de este archivo

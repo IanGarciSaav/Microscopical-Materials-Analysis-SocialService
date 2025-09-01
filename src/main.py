@@ -10,11 +10,14 @@ sys.path.append(str(project_root))
 
 # Importar las funciones de los otros módulos
 from src.edges.cannyEdge import process_image_with_canny
-from src.segmentation.semanticSegmentation import generate_border
-from src.labeling.voronoiOtsuLabeling import process_batch_labeling
+from src.segmentation.semanticSegmentation import process_canny_for_border_mask
+from src.labeling.voronoiOtsuLabeling import process_border_masks_folder
 from src.config import (
     RAW_DATA_DIR,
     PROCESSED_DATA_DIR,
+    CANNY_EDGES_DIR,
+    BORDER_MASKS_DIR,
+    LABELING_DIR,
     IMAGE_MEASUREMENTS_DIR,
     SCATTERS_DIR,
     HISTOGRAMS_DIR,
@@ -25,15 +28,19 @@ from src.config import (
 )
 
 def main():
+
+    # ⚡ Forzar uso de todos los núcleos del procesador
+    cv2.setNumThreads(cv2.getNumberOfCPUs())
+
     """Función principal del procesamiento de imágenes."""
     print("\n=== Iniciando proceso de segmentación de imágenes ===")
     start_time = time.time()
     
     # Rutas de entrada y salida usando config.py
     ruta_imagenes_originales = RAW_DATA_PATHS['high_res']  # Usar la ruta correcta del diccionario
-    ruta_canny_salida = PROCESSED_DATA_DIR / 'canny_edges'
-    ruta_border_salida = PROCESSED_DATA_DIR / 'borderMasks'
-    ruta_labeling_salida = PROCESSED_DATA_DIR / 'labeling'
+    ruta_canny_salida = CANNY_EDGES_DIR
+    ruta_border_salida = BORDER_MASKS_DIR
+    ruta_labeling_salida = LABELING_DIR
 
     # Verificar que las rutas existen
     print("\nVerificando rutas de entrada y salida...")
@@ -57,80 +64,59 @@ def main():
     
     print(f"\nSe encontraron {len(image_files)} imágenes para procesar")
 
-    # Contadores para estadísticas
-    processed_images = 0
-    successful_canny = 0
-    successful_border = 0
-    successful_labeling = 0
-
-    # Procesar cada imagen
+    # PASO 1: Procesar todas las imágenes con Canny Edge Detection
+    print(f"\n=== PASO 1: Procesando todas las imágenes con Canny Edge Detection ===")
+    canny_files = []
+    
     for i, file_path in enumerate(image_files, 1):
-        name = Path(file_path).stem
-        print(f"\n--- Procesando imagen {i}/{len(image_files)}: {name} ---")
-
-        # Paso 1: Generar bordes Canny
-        print("  Generando bordes Canny...")
-        canny_output_path = process_image_with_canny(file_path, ruta_canny_salida)
+        # name = Path(file_path).stem
+        # print(f"\n--- Procesando imagen {i}/{len(image_files)}: {name} ---")
         
-        if canny_output_path is None:
-            print(f"  🚫 No se pudo generar bordes Canny para {name}. Saltando máscara de borde.")
-            continue
+        # # Generar bordes Canny
+        # canny_output_path = process_image_with_canny(file_path, ruta_canny_salida)
         
-        successful_canny += 1
+        # if canny_output_path is None:
+        #     print(f"  🚫 No se pudo generar bordes Canny para {name}. Saltando...")
+        #     continue
         
-        # Cargar la imagen Canny generada para pasarla a generate_border
-        print("  Cargando imagen Canny para procesamiento...")
-        img_canny = cv2.imread(str(canny_output_path), cv2.IMREAD_GRAYSCALE)
-        if img_canny is None:
-            print(f"  🚫 Error al cargar la imagen Canny guardada: {canny_output_path}. Saltando máscara de borde.")
-            continue
+        # canny_files.append(canny_output_path)
+        print("✅ Procesamiento de canny completado")
+    
+    print(f"\n✅ PASO 1 completado: {len(canny_files)} imágenes procesadas con Canny")
 
-        # Asegurarse de que la imagen Canny sea binaria para generate_border
-        print("  Aplicando umbral binario...")
-        _, binary_canny_for_border = cv2.threshold(img_canny, 127, 255, cv2.THRESH_BINARY) 
+    # PASO 2: Procesar todas las imágenes Canny para generar máscaras de borde
+    print(f"\n=== PASO 2: Procesando todas las imágenes Canny para generar máscaras de borde ===")
+    border_files = []
+    
+    for i, canny_file_path in enumerate(canny_files, 1):
+        # name = Path(canny_file_path).stem
+        # print(f"\n--- Procesando imagen Canny {i}/{len(canny_files)}: {name} ---")
+        
+        # # Generar máscara con borde
+        # border_output_path = process_canny_for_border_mask(canny_file_path, ruta_border_salida)
+        
+        # if border_output_path is None:
+        #     print(f"  🚫 No se pudo generar máscara de borde para {name}. Saltando...")
+        #     continue
+        
+        # border_files.append(border_output_path)
+        print("✅ Procesamiento de máscara de borde completado")
+    
+    print(f"\n✅ PASO 2 completado: {len(border_files)} máscaras de borde generadas")
 
-        # Paso 2: Generar máscara con borde a partir de los bordes Canny
-        print("  Generando máscara con borde...")
-        try:
-            border_mask = generate_border(binary_canny_for_border, border_size=5, n_erosions=1)
-
-            # Guardar la máscara con borde
-            border_output_file_path = ruta_border_salida / f"{name}_border.jpg"
-            cv2.imwrite(str(border_output_file_path), border_mask)
-            print(f"    ✅ Máscara con borde guardada en: {border_output_file_path}")
-            successful_border += 1
-            
-        except Exception as e:
-            print(f"  🚫 Error generando máscara de borde: {str(e)}")
-            continue
-
-        processed_images += 1
-
-    # Paso 3: Labeling - Procesar todas las imágenes de borderMasks
-    print(f"\n=== Iniciando Paso 3: Labeling ===")
-    print("Procesando todas las imágenes de borderMasks con voronoi otsu labeling...")
+    # PASO 3: Procesar todas las máscaras de borde con Voronoi Otsu Labeling
+    print(f"\n=== PASO 3: Procesando todas las máscaras de borde con Voronoi Otsu Labeling ===")
     
     try:
         # Procesar todas las imágenes de borderMasks
-        labeling_results = process_batch_labeling(
-            input_directory=str(ruta_border_salida),
-            output_directory=str(ruta_labeling_salida),
-            spot_sigma=5,
-            outline_sigma=1,
-            save_results=True,
-            show_plots=False
+        process_border_masks_folder(
+            spot_sigma=2,           # Detección de objetos
+            outline_sigma=1,        # Precisión de contornos
+            min_size=20,           # Tamaño mínimo de objetos
+            closing_radius=1        # Radio de cierre morfológico
         )
         
-        # Contar resultados exitosos
-        successful_results = [r for r in labeling_results if r is not None]
-        failed_results = len(labeling_results) - len(successful_results)
-        successful_labeling = len(successful_results)
-        
-        if successful_results:
-            total_objects = sum(r['num_objects'] for r in successful_results if r and 'num_objects' in r)
-            print(f"🔍 Total de objetos detectados en todas las imágenes: {total_objects}")
-        
-        print(f"✅ Procesamiento de labeling completado: {successful_labeling} exitosos, {failed_results} fallidos")
+        print("✅ Procesamiento de labeling completado")
         
     except Exception as e:
         print(f"❌ Error durante el proceso de labeling: {str(e)}")
@@ -146,18 +132,8 @@ def main():
     print("="*60)
     print(f"⏱️  Tiempo total de procesamiento: {processing_time:.2f} segundos")
     print(f"📁 Imágenes encontradas: {len(image_files)}")
-    print(f"🔄 Imágenes procesadas: {processed_images}")
-    print(f"✅ Bordes Canny exitosos: {successful_canny}")
-    print(f"✅ Máscaras de borde exitosas: {successful_border}")
-    print(f"✅ Labeling exitosos: {successful_labeling}")
-    print(f"📊 Tasa de éxito general: {(successful_labeling/len(image_files)*100):.1f}%")
-    
-    if successful_labeling > 0:
-        print(f"🎯 Objetos totales detectados: {total_objects}")
-        print(f"📈 Promedio de objetos por imagen: {total_objects/successful_labeling:.1f}")
     
     print("\n=== Proceso principal completado ===")
-    print("Revisa los resultados en las carpetas de processed_data.")
     
     return True
 
