@@ -46,9 +46,14 @@ def voronoi_otsu_labeling_optimized(image: np.ndarray, spot_sigma: float = 5,
         _, binary_outline = cv2.threshold(outline_detection, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
         binary_outline = (binary_outline > 0).astype(np.uint8)
 
-    # Paso 3: Limpieza morfológica
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-    binary_spots = cv2.morphologyEx(binary_spots, cv2.MORPH_CLOSE, kernel)
+    # Paso 3: Limpieza morfológica (cerrado configurable)
+    closing_radius_int = int(max(0, closing_radius))
+    if closing_radius_int > 0:
+        closing_kernel_size = 2 * closing_radius_int + 1
+        closing_kernel = cv2.getStructuringElement(
+            cv2.MORPH_ELLIPSE, (closing_kernel_size, closing_kernel_size)
+        )
+        binary_spots = cv2.morphologyEx(binary_spots, cv2.MORPH_CLOSE, closing_kernel)
 
     num_labels, labels = cv2.connectedComponents(binary_spots)
     for i in range(1, num_labels):

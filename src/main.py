@@ -109,9 +109,9 @@ def main():
     try:
         # Procesar todas las imágenes de borderMasks
         process_border_masks_folder(
-            spot_sigma=4,           # Detección de objetos
-            outline_sigma=2,        # Precisión de contornos
-            min_size=50,           # Tamaño mínimo de objetos
+            spot_sigma=3,           # Detección de objetos
+            outline_sigma=1,        # Precisión de contornos
+            min_size=300,           # Tamaño mínimo de objetos
             closing_radius=1        # Radio de cierre morfológico
         )
         
