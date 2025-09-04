@@ -1,13 +1,8 @@
 from pathlib import Path
 from typing import Optional
-
 import cv2
 import numpy as np
-from skimage.feature import peak_local_max
-from skimage.filters import gaussian, threshold_otsu
-from skimage.morphology import remove_small_objects, disk, closing
-from skimage.segmentation import watershed
-from skimage.color import label2rgb
+from concurrent.futures import ProcessPoolExecutor
 
 from src.config import (
     BORDER_MASKS_DIR,
@@ -24,113 +19,107 @@ def _read_grayscale(image_path: Path) -> Optional[np.ndarray]:
 
 
 def _save_labeled_color(label_image: np.ndarray, out_path: Path) -> None:
-    # Convert label image to RGB visualization and save as JPG
-    rgb = (label2rgb(label_image, bg_label=0) * 255).astype(np.uint8)
-    # OpenCV expects BGR
-    bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
-    cv2.imwrite(str(out_path), bgr)
+    # Convertir etiquetas a colores usando OpenCV
+    label_hue = np.uint8(179 * label_image / np.max(label_image)) if np.max(label_image) > 0 else label_image
+    blank_ch = 255 * np.ones_like(label_hue)
+    hsv = cv2.merge([label_hue, blank_ch, blank_ch])
+    rgb = cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
+    cv2.imwrite(str(out_path), rgb)
 
 
 def _voronoi_otsu_from_border_mask(
     border_mask: np.ndarray,
     spot_sigma: float = 3.0,
-    outline_sigma: float = 1.0,
     min_size: int = 300,
     closing_radius: int = 1,
 ) -> np.ndarray:
-    # Interpret input mask values: 255 = object/foreground, 127 = border, 0 = background
-    is_border = border_mask == 127
-    is_foreground = border_mask == 255
+    # 255 = objeto, 127 = borde, 0 = fondo
+    is_border = (border_mask == 127).astype(np.uint8)
+    is_foreground = (border_mask == 255).astype(np.uint8)
 
-    # Smooth foreground for peak detection (Voronoi seed estimation)
-    # Use Gaussian blur on the foreground mask (float) and Otsu to refine
-    fg_float = is_foreground.astype(np.float32)
-    blurred = gaussian(fg_float, sigma=max(spot_sigma, 0.0), preserve_range=True)
+    # Suavizado Gaussian
+    blurred = cv2.GaussianBlur(is_foreground, (0, 0), spot_sigma)
 
-    # Threshold to obtain a clean binary mask for distance computation
-    # If Otsu fails (all zeros), fall back to the original foreground
-    if np.any(blurred > 0):
-        try:
-            thr = threshold_otsu(blurred)
-            binary = blurred > thr
-        except Exception:
-            binary = is_foreground
-    else:
-        binary = is_foreground
+    # Otsu threshold
+    _, binary = cv2.threshold(blurred, 0, 1, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
 
-    # Exclude explicit border pixels from the binary mask
-    binary = np.logical_and(binary, np.logical_not(is_border))
+    # Excluir bordes
+    binary[is_border == 1] = 0
 
-    # Optional morphological closing to unify fragmented regions
-    if closing_radius and closing_radius > 0:
-        selem = disk(int(closing_radius))
-        binary = closing(binary, selem)
+    # Cierre morfológico opcional
+    if closing_radius > 0:
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (closing_radius*2+1, closing_radius*2+1))
+        binary = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, kernel)
 
-    # Remove very small objects to reduce noise
-    if min_size and min_size > 0:
-        binary = remove_small_objects(binary, min_size=min_size)
+    # Remover objetos pequeños usando connectedComponentsWithStats
+    if min_size > 0:
+        nlabels, labels, stats, _ = cv2.connectedComponentsWithStats(binary, connectivity=8)
+        sizes = stats[1:, -1]  # excluir fondo
+        mask = np.zeros_like(binary, dtype=np.uint8)
+        for i, size in enumerate(sizes, start=1):
+            if size >= min_size:
+                mask[labels == i] = 1
+        binary = mask
 
-    # Distance transform on the refined binary mask
-    distance = cv2.distanceTransform((binary.astype(np.uint8)) * 255, cv2.DIST_L2, 5)
+    # Distance transform
+    distance = cv2.distanceTransform(binary, cv2.DIST_L2, 5)
 
-    # Find peaks as markers for watershed (min_distance ~ spot_sigma scaled)
-    min_distance = max(int(round(spot_sigma * 2)), 1)
-    local_maxi = peak_local_max(
-        distance,
-        min_distance=min_distance,
-        labels=binary.astype(np.uint8),
-        exclude_border=False,
-    )
+    # Encontrar picos con dilatación (equivalente rápido a peak_local_max)
+    dilated = cv2.dilate(distance, None)
+    local_max = (distance == dilated) & (distance > 0)
 
-    # Build markers image
-    markers = np.zeros_like(distance, dtype=np.int32)
-    for idx, (r, c) in enumerate(local_maxi, start=1):
-        markers[r, c] = idx
+    coords = np.column_stack(np.where(local_max))
+    markers = np.zeros(distance.shape, dtype=np.int32)
+    if len(coords) > 0:
+        markers[coords[:, 0], coords[:, 1]] = np.arange(1, len(coords) + 1)
 
-    # Apply watershed on inverted distance; mask confines to binary foreground
-    labels = watershed(-distance, markers, mask=binary)
+    # Watershed necesita 3 canales
+    dist_8u = (binary * 255).astype(np.uint8)
+    dist_rgb = cv2.cvtColor(dist_8u, cv2.COLOR_GRAY2BGR)
 
-    # Ensure borders are background (label 0)
-    labels[is_border] = 0
+    labels = cv2.watershed(dist_rgb, markers)
+
+    # Bordes vuelven a 0
+    labels[is_border == 1] = 0
 
     return labels.astype(np.int32)
 
 
+def _process_single_image(image_path: Path, output_dir: Path, spot_sigma: float, min_size: int, closing_radius: int):
+    image = _read_grayscale(image_path)
+    if image is None:
+        return
+
+    labels = _voronoi_otsu_from_border_mask(
+        image,
+        spot_sigma=spot_sigma,
+        min_size=min_size,
+        closing_radius=closing_radius,
+    )
+
+    name = image_path.stem
+    out_path = Path(output_dir) / f"{name}_labeled.jpg"
+    _save_labeled_color(labels, out_path)
+
+
 def process_border_masks_folder(
     spot_sigma: float = 3.0,
-    outline_sigma: float = 1.0,
     min_size: int = 300,
     closing_radius: int = 1,
+    max_workers: int = None,
 ) -> None:
-    """
-    Processes all JPG images in BORDER_MASKS_DIR and writes color-labeled JPGs
-    into LABELING_DIR. No printing or GUI side-effects.
-
-    The input masks are expected to be grayscale images where pixel values
-    follow the convention produced by the border generation step:
-      - 255: foreground/object interior
-      - 127: border pixels
-      - 0: background
-    """
-
     input_dir = BORDER_MASKS_DIR
     output_dir = ensure_directory_exists(LABELING_DIR)
 
-    for image_path in sorted(Path(input_dir).glob("*.jpg")):
-        image = _read_grayscale(image_path)
-        if image is None:
-            continue
+    image_paths = sorted(Path(input_dir).glob("*.jpg"))
 
-        labels = _voronoi_otsu_from_border_mask(
-            image,
-            spot_sigma=spot_sigma,
-            outline_sigma=outline_sigma,
-            min_size=min_size,
-            closing_radius=closing_radius,
-        )
-
-        name = image_path.stem
-        out_path = Path(output_dir) / f"{name}_labeled.jpg"
-        _save_labeled_color(labels, out_path)
-
-
+    with ProcessPoolExecutor(max_workers=max_workers) as executor:
+        futures = [
+            executor.submit(
+                _process_single_image, img_path, output_dir, spot_sigma, min_size, closing_radius
+            )
+            for img_path in image_paths
+        ]
+        # Forzar ejecución y capturar excepciones si ocurre
+        for f in futures:
+            f.result()
