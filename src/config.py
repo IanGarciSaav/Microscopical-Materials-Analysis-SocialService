@@ -16,13 +16,18 @@ OUTPUTS_DIR = PROJECT_ROOT / 'outputs'
 RAW_DATA_DIR = DATA_DIR / 'raw'
 PROCESSED_DATA_DIR = DATA_DIR / 'processed'
 
+# Rutas de procesamiento
+CANNY_EDGES_DIR = PROCESSED_DATA_DIR / 'canny_edges'
+BORDER_MASKS_DIR = PROCESSED_DATA_DIR / 'borderMasks'
+LABELING_DIR = PROCESSED_DATA_DIR / 'labeling'
+
 # Rutas de salida
 IMAGE_MEASUREMENTS_DIR = OUTPUTS_DIR / 'image_measurements'
 SCATTERS_DIR = OUTPUTS_DIR / 'scatters'
 HISTOGRAMS_DIR = OUTPUTS_DIR / 'histograms'
 
 # Rutas de código fuente
-LABELING_DIR = SRC_DIR / 'labeling'
+LABELING_SRC_DIR = SRC_DIR / 'labeling'
 SEGMENTATION_DIR = SRC_DIR / 'segmentation'
 EDGES_DIR = SRC_DIR / 'edges'
 
@@ -60,9 +65,12 @@ def create_directories():
         IMAGE_MEASUREMENTS_DIR,
         SCATTERS_DIR,
         HISTOGRAMS_DIR,
-        LABELING_DIR,
+        LABELING_SRC_DIR,
         SEGMENTATION_DIR,
-        EDGES_DIR
+        EDGES_DIR,
+        CANNY_EDGES_DIR,
+        BORDER_MASKS_DIR,
+        LABELING_DIR
     ]
     
     for directory in directories:

@@ -1,169 +1,234 @@
-# https://youtu.be/evgRgDfVuEc
 """
-Object segmentation and analysis using voronoi otsu labeling 
-in the pyclesperanto library in python
-
-We will be using a multichannel CZI (Zeiss) input image for this exercise.
-This requires czi file library. 
-
-pip install czifile
-
-For standard images (e.g., jpg, tif, etc.) use skimage, cv2, or tifffile to read
-input images. 
-
-# For installation instructions of the pyclesperanto package, 
-please refer to the following link
-# https://github.com/clEsperanto/pyclesperanto_prototype
-
+Optimized voronoi otsu labeling for image segmentation and coloring
+Uses OpenCV for speed with multi-threading
+Takes images from borderMasks folder, segments them with colored labels, and saves them back
 """
 
-import sys
-print("python version is: ", sys.version)
-
-from matplotlib import pyplot as plt
+import os
+from pathlib import Path
 import numpy as np
-import pyclesperanto_prototype as cle #type: ignore
-from skimage import exposure, img_as_ubyte
-from skimage import io
-from skimage.color import rgb2gray
-
-#Read the input image
-img = io.imread('results/borderMasks/FT_500X_A_3_border.jpg')
-
-#Look at the dimensions
-print(img.shape)  #3 dimensions (height, width, channels)
-
-# Convert to grayscale only if the image is RGB (has 3 channels)
-if len(img.shape) == 3 and img.shape[2] == 3:
-    DAPI = rgb2gray(img)
-else:
-    DAPI = img
-print(DAPI.dtype) #float64. Need to convert to 8 bit
-
-#Normalize then scale to 255 and convert to uint8 - using skimage
-DAPI_8bit = img_as_ubyte(exposure.rescale_intensity(DAPI))
-plt.imshow(DAPI_8bit, cmap='gray')
-
-# list names of all available OpenCL-devices
-print("Available OpenCL devices:" + str(cle.available_device_names()))
-
-# select a specific OpenCL / GPU device and see which one was chosen
-device = cle.select_device('RTX')
-print("Used GPU: ", device)
-
-#Push the image to gpu memory
-DAPI_gpu = cle.push(DAPI_8bit)
-print("Image size in GPU: " + str(DAPI_gpu.shape))
-
-cle.imshow(DAPI_gpu, color_map='gray')
-
-############ voronoi_otsu_labeling library ##################
-# voronoi_otsu_labeling(image, spot_sigma=some_number, outline_sigma=another_number)
-#spot_sigma= depends on how close the detected objects can be. 
-#Low number may divide large objects into multiple objects.
-#outline_sigma = how precise the outline needs to be for the segmented objects (use a low number)
-segmented = cle.voronoi_otsu_labeling(DAPI_gpu, spot_sigma=5, 
-                                      outline_sigma=1)
-cle.imshow(segmented, labels=True)
-
-#Remove edge touching objects
-segmented_excl_edges = cle.exclude_labels_on_edges(segmented)
-cle.imshow(segmented_excl_edges, labels=True)
-
-# Number of objects segmented?
-#This will be the maximum label assigned to an object 9as each object is assigned unique label value)
-num_objects = cle.maximum_of_all_pixels(segmented_excl_edges)
-print("Total objects detected are: ", num_objects)
-
-#Save segmented image to disk
-# save image to disk
-from skimage.io import imsave
-segmented_array = cle.pull(segmented_excl_edges)
-#This is a uint32 labeled image with each object given an integer value.
-plt.imshow(segmented_array)  
-
-imsave("result.tif", segmented_array)  #Open in imageJ for better visualization
-
-###############################################################
-
-#Useful plotting within cle
-
-#Pixel count map - map by object size
-pixel_count_map = cle.label_pixel_count_map(segmented_excl_edges)
-cle.imshow(pixel_count_map, color_map='jet')
-
-#Extension ratio map
-#The extension ratio is a shape descriptor derived from the maximum distance 
-# of pixels to their object's centroid divided by the average distance of 
-#pixels to the centroid.
-extension_ratio_map = cle.extension_ratio_map(segmented_excl_edges)
-cle.imshow(extension_ratio_map, color_map='jet')
-
-#Mean / minimum / maximum / standard-deviation intensity map
-mean_intensity_map = cle.label_mean_intensity_map(DAPI_8bit, segmented_excl_edges)
-cle.imshow(mean_intensity_map, color_map='jet')
-
-minimum_intensity_map = cle.minimum_intensity_map(DAPI_8bit, segmented_excl_edges)
-cle.imshow(minimum_intensity_map, color_map='jet')
-
-maximum_intensity_map = cle.maximum_intensity_map(DAPI_8bit, segmented_excl_edges)
-cle.imshow(maximum_intensity_map, color_map='jet')
-
-stddev_intensity_map = cle.standard_deviation_intensity_map(DAPI_8bit, segmented_excl_edges)
-cle.imshow(stddev_intensity_map, color_map='jet')
-
-#Neighbor count maps
-enlarged_labels = cle.extend_labeling_via_voronoi(segmented_excl_edges)
-cle.imshow(enlarged_labels, labels=True)
-
-touching_neighbor_count_map = cle.touching_neighbor_count_map(enlarged_labels)
-cle.imshow(touching_neighbor_count_map, color_map='jet')
-
-proximal_neighbor_count_map = cle.proximal_neighbor_count_map(segmented_excl_edges, max_distance=70)
-cle.imshow(proximal_neighbor_count_map, color_map='jet')
-
-#Distance to neighbor maps
-
-n_nearest_neighbor_distance_map = cle.average_distance_of_n_closest_neighbors_map(segmented_excl_edges, n=3)
-cle.imshow(n_nearest_neighbor_distance_map, color_map='jet')
-
-################################################################
-
-#Extract statistics and plot using seaborn / matplotlib
-statistics = cle.statistics_of_labelled_pixels(DAPI_gpu, segmented_excl_edges) 
-
-import pandas as pd
-stats_table = pd.DataFrame(statistics)    
-
-print(stats_table.describe())
-print(stats_table.columns)
-
-import seaborn as sns
-sns.kdeplot(stats_table['area'], shade=True)
-
-sns.kdeplot(stats_table['mean_intensity'], shade=True)
-
-#Correlation plot
-sns.pairplot(stats_table, x_vars=["mean_distance_to_centroid", "mean_intensity", "mean_distance_to_mass_center"], y_vars="area", size=6, aspect=0.75)
-
-###############################################################################
-#Draw bounding boxes around detected objects
-
-#Convert cle object to numpy array
-my_image=np.uint8(cle.pull(DAPI_8bit))
-minx=stats_table['bbox_min_x'].values
-miny=stats_table['bbox_min_y'].values
-maxx=stats_table['bbox_max_x'].values
-maxy=stats_table['bbox_max_y'].values
-
 import cv2
+import time
 
-for i in range (len(minx)):
-    print(i)
-    (x_min, y_min),(x_max,y_max) = (int(minx[i]),int(miny[i])), (int(maxx[i]), int(maxy[i]))
-    cv2.rectangle(my_image,(x_min,y_min),(x_max,y_max),(255,255,255), 2) # add rectangle to image
+cv2.setUseOptimized(True)
+cv2.setNumThreads(1)
+print(f"[INFO] OpenCV threads: {cv2.getNumThreads()}")
+print(f"[INFO] Optimizaciones activas: {cv2.useOptimized()}")
 
-cv2.imshow("Image", my_image)
-cv2.waitKey(0) 
-cv2.destroyAllWindows() 
-#########################################################################
+def voronoi_otsu_labeling_optimized(image: np.ndarray, spot_sigma: float = 5,
+                                   outline_sigma: float = 1, min_size: int = 50,
+                                   closing_radius: int = 3) -> np.ndarray:
+    """
+    Segmenta la imagen usando voronoi otsu labeling optimizado con OpenCV.
+    """
+    start = time.time()
+    if image.dtype != np.uint8:
+        image = cv2.convertScaleAbs(image)
+
+    unique_vals = np.unique(image)
+    is_binary = np.all(np.isin(unique_vals, [0, 255]))
+
+    if is_binary:
+        binary_spots = (image > 0).astype(np.uint8)
+        binary_outline = binary_spots.copy()
+    else:
+        # Paso 1: Detección de spots
+        spot_sigma_int = max(1, int(spot_sigma))
+        spot_detection = cv2.GaussianBlur(image, (spot_sigma_int*2+1, spot_sigma_int*2+1), spot_sigma)
+
+        # Paso 2: Umbralización Otsu
+        _, binary_spots = cv2.threshold(spot_detection, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        binary_spots = (binary_spots > 0).astype(np.uint8)
+
+        # Paso 4: Detección de contornos
+        outline_sigma_int = max(1, int(outline_sigma))
+        outline_detection = cv2.GaussianBlur(image, (outline_sigma_int*2+1, outline_sigma_int*2+1), outline_sigma)
+        _, binary_outline = cv2.threshold(outline_detection, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        binary_outline = (binary_outline > 0).astype(np.uint8)
+
+    # Paso 3: Limpieza morfológica
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    binary_spots = cv2.morphologyEx(binary_spots, cv2.MORPH_CLOSE, kernel)
+
+    num_labels, labels = cv2.connectedComponents(binary_spots)
+    for i in range(1, num_labels):
+        if np.sum(labels == i) < min_size:
+            binary_spots[labels == i] = 0
+
+    # Paso 5: Combinar
+    combined = binary_spots & binary_outline
+
+    # Paso 6: Etiquetado
+    num_labels, labeled = cv2.connectedComponents(combined)
+
+    if num_labels > 1:
+        dist_transform = cv2.distanceTransform(combined, cv2.DIST_L2, 5)
+
+        kernel_size = max(3, int(spot_sigma))
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
+        local_max = cv2.dilate(dist_transform, kernel)
+        local_max_mask = (dist_transform == local_max) & (dist_transform > 0.1 * dist_transform.max())
+
+        _, markers = cv2.connectedComponents(local_max_mask.astype(np.uint8))
+        markers = markers.astype(np.int32)
+
+        # Use inverted distance for better watershed
+        inv_dist = cv2.bitwise_not(cv2.normalize(dist_transform, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8))
+        watershed_input = cv2.cvtColor(inv_dist, cv2.COLOR_GRAY2BGR)
+        cv2.watershed(watershed_input, markers)
+        labeled = np.where(markers == -1, 0, markers)
+    else:
+        labeled = np.zeros_like(combined, dtype=np.int32)
+
+    print(f"Segmentation time: {time.time() - start:.2f}s")
+    return labeled
+
+def exclude_labels_on_edges_optimized(labeled_image: np.ndarray) -> np.ndarray:
+    start = time.time()
+    border_labels = np.unique(np.concatenate([
+        labeled_image[0, :], labeled_image[-1, :],
+        labeled_image[:, 0], labeled_image[:, -1]
+    ]))
+    border_labels = border_labels[border_labels != 0]
+
+    mask = np.isin(labeled_image, border_labels, invert=True)
+
+    result = labeled_image.copy()
+    result[~mask] = 0
+
+    _, result = cv2.connectedComponents((result > 0).astype(np.uint8))
+    print(f"Edge exclusion time: {time.time() - start:.2f}s")
+    return result
+
+def create_colored_labels_optimized(labeled_image: np.ndarray) -> np.ndarray:
+    start = time.time()
+    max_label = labeled_image.max()
+    if max_label == 0:
+        return np.zeros((*labeled_image.shape, 3), dtype=np.uint8)
+
+    # Predefined colors
+    colors = np.array([
+        [255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [255, 0, 255],
+        [0, 255, 255], [128, 0, 0], [0, 128, 0], [0, 0, 128], [128, 128, 0],
+        [128, 0, 128], [0, 128, 128], [64, 0, 0], [0, 64, 0], [0, 0, 64],
+        [64, 64, 0], [64, 0, 64], [0, 64, 64], [192, 0, 0], [0, 192, 0]
+    ], dtype=np.uint8)
+
+    num_predef = len(colors)
+    if max_label > num_predef:
+        extra_hues = np.arange(num_predef, max_label) * 137.5 % 360
+        hsv_extra = np.column_stack((extra_hues, np.full_like(extra_hues, 255), np.full_like(extra_hues, 255))).astype(np.uint8)
+        extra_colors = cv2.cvtColor(hsv_extra.reshape(1, -1, 3), cv2.COLOR_HSV2BGR).reshape(-1, 3)
+        colors = np.vstack((colors, extra_colors))
+
+    # Lookup table for colors
+    color_lut = np.zeros((max_label + 1, 3), dtype=np.uint8)
+    color_lut[1:] = colors[(np.arange(max_label) % len(colors))]
+
+    colored_image = color_lut[labeled_image]
+    print(f"Coloring time: {time.time() - start:.2f}s")
+    return colored_image
+
+def process_single_image(input_image_path: str, output_image_path: str,
+                        spot_sigma: float = 5, outline_sigma: float = 1,
+                        min_size: int = 50, closing_radius: int = 3) -> bool:
+    try:
+        start = time.time()
+        print(f"Procesando: {Path(input_image_path).name}")
+
+        img = cv2.imread(input_image_path, cv2.IMREAD_GRAYSCALE)
+        if img is None:
+            print(f"Error: No se pudo cargar la imagen {input_image_path}")
+            return False
+
+        unique_vals = np.unique(img)
+        if not np.all(np.isin(unique_vals, [0, 255])):
+            print("  Convirtiendo a binaria...")
+            _, img = cv2.threshold(img, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+
+        print("  Aplicando segmentación voronoi otsu...")
+        segmented = voronoi_otsu_labeling_optimized(
+            img, spot_sigma=spot_sigma,
+            outline_sigma=outline_sigma,
+            min_size=min_size, closing_radius=closing_radius
+        )
+
+        segmented_clean = exclude_labels_on_edges_optimized(segmented)
+        num_objects = segmented_clean.max()
+        print(f"  Objetos detectados: {num_objects}")
+
+        print("  Coloreando etiquetas...")
+        colored_image = create_colored_labels_optimized(segmented_clean)
+
+        success = cv2.imwrite(output_image_path, colored_image)
+        if success:
+            print(f"  Guardado en: {Path(output_image_path).name}")
+            print(f"Total time for image: {time.time() - start:.2f}s")
+            return True
+        else:
+            print(f"  Error al guardar: {output_image_path}")
+            return False
+
+    except Exception as e:
+        print(f"  Error procesando {Path(input_image_path).name}: {str(e)}")
+        return False
+
+def process_border_masks_folder(border_masks_path: str = None,
+                               output_path: str = None,
+                               spot_sigma: float = 5, outline_sigma: float = 1,
+                               min_size: int = 50, closing_radius: int = 3):
+    from src.config import BORDER_MASKS_DIR, LABELING_DIR
+
+    if border_masks_path is None:
+        border_masks_path = str(BORDER_MASKS_DIR)
+    if output_path is None:
+        output_path = str(LABELING_DIR)
+    border_path = Path(border_masks_path)
+    output_dir = Path(output_path)
+
+    if not border_path.exists():
+        print(f"Error: La carpeta {border_masks_path} no existe")
+        return
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    image_extensions = ['*.jpg', '*.jpeg', '*.png', '*.tif', '*.tiff']
+    image_files = []
+    for ext in image_extensions:
+        image_files.extend(border_path.glob(ext))
+        image_files.extend(border_path.glob(ext.upper()))
+
+    if not image_files:
+        print(f"No se encontraron imágenes en: {border_masks_path}")
+        return
+
+    print(f"Se encontraron {len(image_files)} imágenes para procesar")
+    print(f"Guardando resultados en: {output_path}")
+    print("=" * 50)
+
+    start_time = time.time()
+    successful, failed = 0, 0
+
+    for i, image_file in enumerate(image_files, 1):
+        stem = image_file.stem
+        suffix = image_file.suffix
+        output_filename = f"{stem}_labeled{suffix}"
+        output_file_path = output_dir / output_filename
+
+        print(f"[{i}/{len(image_files)}] ", end="")
+        if process_single_image(str(image_file), str(output_file_path),
+                               spot_sigma, outline_sigma, min_size, closing_radius):
+            successful += 1
+        else:
+            failed += 1
+
+    end_time = time.time()
+    print("=" * 50)
+    print(f"Procesamiento completado en {end_time - start_time:.2f} segundos:")
+    print(f"  Exitosos: {successful}")
+    print(f"  Fallidos: {failed}")
+    print(f"  Total: {len(image_files)}")
+    print(f"  Velocidad: {len(image_files)/(end_time - start_time):.2f} imágenes/segundo")
+
+if __name__ == "__main__":
+    process_border_masks_folder()

@@ -1,10 +1,10 @@
 import numpy as np
 from matplotlib import pyplot as plt
 import pyclesperanto_prototype as cle  # type: ignore
-from skimage import io, measure, color # Agregamos measure y color
+from skimage import io, measure, color # Agregamos measure y color #type: ignore
 import stackview  # type: ignore
 import cv2  # Añadimos OpenCV
-from skimage.filters import median  # Añadimos el filtro de mediana de scikit-image
+from skimage.filters import median  # Añadimos el filtro de mediana de scikit-image #type: ignore
 import pandas as pd # Agregamos pandas
 import itertools # Agregamos itertools para combinaciones
 from pathlib import Path
@@ -126,7 +126,7 @@ voronoi_np = cle.pull(voronoi_inverted)
 
 # Aplicar filtro de mediana de scikit-image
 # Usamos un footprint circular de radio 5
-from skimage.morphology import disk
+from skimage.morphology import disk #type: ignore
 footprint = disk(30)
 median_filtered = median(voronoi_np.astype(np.uint8), footprint)
 
