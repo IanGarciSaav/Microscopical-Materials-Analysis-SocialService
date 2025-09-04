@@ -29,9 +29,6 @@ from src.config import (
 
 def main():
 
-    # ⚡ Forzar uso de todos los núcleos del procesador
-    cv2.setNumThreads(cv2.getNumberOfCPUs())
-
     """Función principal del procesamiento de imágenes."""
     print("\n=== Iniciando proceso de segmentación de imágenes ===")
     start_time = time.time()
@@ -69,6 +66,8 @@ def main():
     canny_files = []
     
     for i, file_path in enumerate(image_files, 1):
+
+        
         # name = Path(file_path).stem
         # print(f"\n--- Procesando imagen {i}/{len(image_files)}: {name} ---")
         
@@ -110,9 +109,9 @@ def main():
     try:
         # Procesar todas las imágenes de borderMasks
         process_border_masks_folder(
-            spot_sigma=2,           # Detección de objetos
-            outline_sigma=1,        # Precisión de contornos
-            min_size=20,           # Tamaño mínimo de objetos
+            spot_sigma=4,           # Detección de objetos
+            outline_sigma=2,        # Precisión de contornos
+            min_size=50,           # Tamaño mínimo de objetos
             closing_radius=1        # Radio de cierre morfológico
         )
         
