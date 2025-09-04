@@ -109,10 +109,9 @@ def main():
     try:
         # Procesar todas las imágenes de borderMasks
         process_border_masks_folder(
-            spot_sigma=3,           # Detección de objetos
-            outline_sigma=1,        # Precisión de contornos
-            min_size=300,           # Tamaño mínimo de objetos
-            closing_radius=1        # Radio de cierre morfológico
+            spot_sigma=4,           # Separación de marcadores (granos medianos/grandes)
+            min_size=500,           # Filtra ruido y objetos muy pequeños
+            closing_radius=2        # Une fragmentos internos en granos
         )
         
         print("✅ Procesamiento de labeling completado")
