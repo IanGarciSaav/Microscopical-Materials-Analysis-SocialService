@@ -19,11 +19,21 @@ def _read_grayscale(image_path: Path) -> Optional[np.ndarray]:
 
 
 def _save_labeled_color(label_image: np.ndarray, out_path: Path) -> None:
-    # Convertir etiquetas a colores usando OpenCV
-    label_hue = np.uint8(179 * label_image / np.max(label_image)) if np.max(label_image) > 0 else label_image
+    # Fondo (label 0) será negro
+    mask = (label_image > 0).astype(np.uint8)
+
+    if np.max(label_image) > 0:
+        label_hue = np.uint8(179 * label_image / np.max(label_image))
+    else:
+        label_hue = label_image.astype(np.uint8)
+
     blank_ch = 255 * np.ones_like(label_hue)
     hsv = cv2.merge([label_hue, blank_ch, blank_ch])
     rgb = cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
+
+    # Asignar negro al fondo
+    rgb[mask == 0] = (0, 0, 0)
+
     cv2.imwrite(str(out_path), rgb)
 
 
@@ -32,6 +42,7 @@ def _voronoi_otsu_from_border_mask(
     spot_sigma: float = 3.0,
     min_size: int = 300,
     closing_radius: int = 1,
+    max_size: Optional[int] = None,
 ) -> np.ndarray:
     # 255 = objeto, 127 = borde, 0 = fondo
     is_border = (border_mask == 127).astype(np.uint8)
@@ -84,10 +95,19 @@ def _voronoi_otsu_from_border_mask(
     # Bordes vuelven a 0
     labels[is_border == 1] = 0
 
+    # Opcional: remover regiones demasiado grandes considerándolas fondo
+    if max_size is not None and max_size > 0:
+        positive_labels_mask = labels > 0
+        if np.any(positive_labels_mask):
+            unique_ids, counts = np.unique(labels[positive_labels_mask], return_counts=True)
+            for region_id, area in zip(unique_ids, counts):
+                if area > max_size:
+                    labels[labels == region_id] = 0
+
     return labels.astype(np.int32)
 
 
-def _process_single_image(image_path: Path, output_dir: Path, spot_sigma: float, min_size: int, closing_radius: int):
+def _process_single_image(image_path: Path, output_dir: Path, spot_sigma: float, min_size: int, closing_radius: int, max_size: Optional[int]):
     image = _read_grayscale(image_path)
     if image is None:
         return
@@ -97,6 +117,7 @@ def _process_single_image(image_path: Path, output_dir: Path, spot_sigma: float,
         spot_sigma=spot_sigma,
         min_size=min_size,
         closing_radius=closing_radius,
+        max_size=max_size,
     )
 
     name = image_path.stem
@@ -109,6 +130,7 @@ def process_border_masks_folder(
     min_size: int = 300,
     closing_radius: int = 1,
     max_workers: int = None,
+    max_size: Optional[int] = None,
 ) -> None:
     input_dir = BORDER_MASKS_DIR
     output_dir = ensure_directory_exists(LABELING_DIR)
@@ -118,7 +140,7 @@ def process_border_masks_folder(
     with ProcessPoolExecutor(max_workers=max_workers) as executor:
         futures = [
             executor.submit(
-                _process_single_image, img_path, output_dir, spot_sigma, min_size, closing_radius
+                _process_single_image, img_path, output_dir, spot_sigma, min_size, closing_radius, max_size
             )
             for img_path in image_paths
         ]
