@@ -3,12 +3,15 @@ from typing import Optional
 import cv2
 import numpy as np
 from concurrent.futures import ProcessPoolExecutor
+from skimage import img_as_float
+import pandas as pd
 
 from src.config import (
     BORDER_MASKS_DIR,
     LABELING_DIR,
     ensure_directory_exists,
 )
+from src.measurementes.measurements import compute_measurements, save_measurement_outputs
 
 
 def _read_grayscale(image_path: Path) -> Optional[np.ndarray]:
@@ -107,10 +110,10 @@ def _voronoi_otsu_from_border_mask(
     return labels.astype(np.int32)
 
 
-def _process_single_image(image_path: Path, output_dir: Path, spot_sigma: float, min_size: int, closing_radius: int, max_size: Optional[int]):
+def _process_single_image(image_path: Path, output_dir: Path, spot_sigma: float, min_size: int, closing_radius: int, max_size: Optional[int]) -> Optional[pd.DataFrame]:
     image = _read_grayscale(image_path)
     if image is None:
-        return
+        return None
 
     labels = _voronoi_otsu_from_border_mask(
         image,
@@ -123,6 +126,11 @@ def _process_single_image(image_path: Path, output_dir: Path, spot_sigma: float,
     name = image_path.stem
     out_path = Path(output_dir) / f"{name}_labeled.jpg"
     _save_labeled_color(labels, out_path)
+
+    # Calcular estadísticas por imagen y devolver DataFrame
+    gray_float = img_as_float(image)
+    stats_df = compute_measurements(labels, gray_float, pixels_to_um=1.0, image_name=name)
+    return stats_df
 
 
 def process_border_masks_folder(
@@ -144,5 +152,10 @@ def process_border_masks_folder(
             )
             for img_path in image_paths
         ]
-        for f in futures:
-            f.result()
+        results = [f.result() for f in futures]
+
+    # Agregar resultados de todas las imágenes y guardar salidas
+    per_image_dfs = [df for df in results if df is not None and not df.empty]
+    if per_image_dfs:
+        combined_df = pd.concat(per_image_dfs, ignore_index=True)
+        save_measurement_outputs(combined_df)
