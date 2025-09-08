@@ -112,7 +112,7 @@ def main():
             spot_sigma=4,           # Separación de marcadores (granos medianos/grandes)
             min_size=500,           # Filtra ruido y objetos muy pequeños
             closing_radius=2,        # Une fragmentos internos en granos
-            max_size=10000  # píxeles; ajusta a tu gusto
+            max_size=10000  # px; delimita el tamaño máximo de los granos
         )
         
         print("✅ Procesamiento de labeling completado")
