@@ -11,6 +11,7 @@ sys.path.append(str(project_root))
 # Importar las funciones de los otros módulos
 from src.edges.cannyEdge import process_image_with_canny
 from src.segmentation.semanticSegmentation import process_canny_for_border_mask
+from src.segmentation.objectSegmentationVoronoiOtsu import process_labeled_images_folder
 from src.labeling.voronoiOtsuLabeling import process_border_masks_folder
 from src.config import (
     RAW_DATA_DIR,
@@ -116,6 +117,11 @@ def main():
         )
         
         print("✅ Procesamiento de labeling completado")
+        
+        # PASO 4: Medición y gráficos sobre todas las imágenes etiquetadas en labeling/
+        print(f"\n=== PASO 4: Generando estadísticas e informes para todas las imágenes etiquetadas ===")
+        process_labeled_images_folder(pixels_to_um=1.0, pattern="*_labeled.jpg")
+        print("✅ Estadísticas e informes generados")
         
     except Exception as e:
         print(f"❌ Error durante el proceso de labeling: {str(e)}")
