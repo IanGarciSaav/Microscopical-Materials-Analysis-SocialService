@@ -35,7 +35,9 @@ def _voronoi_otsu_from_border_mask(
 ) -> np.ndarray:
     # 255 = objeto, 127 = borde, 0 = fondo
     is_border = (border_mask == 127).astype(np.uint8)
-    is_foreground = (border_mask == 255).astype(np.uint8)
+
+    # Invertir: ahora foreground serán las áreas oscuras (0)
+    is_foreground = (border_mask == 0).astype(np.uint8)
 
     # Suavizado Gaussian
     blurred = cv2.GaussianBlur(is_foreground, (0, 0), spot_sigma)
@@ -64,7 +66,7 @@ def _voronoi_otsu_from_border_mask(
     # Distance transform
     distance = cv2.distanceTransform(binary, cv2.DIST_L2, 5)
 
-    # Encontrar picos con dilatación (equivalente rápido a peak_local_max)
+    # Encontrar picos con dilatación
     dilated = cv2.dilate(distance, None)
     local_max = (distance == dilated) & (distance > 0)
 
@@ -120,6 +122,5 @@ def process_border_masks_folder(
             )
             for img_path in image_paths
         ]
-        # Forzar ejecución y capturar excepciones si ocurre
         for f in futures:
             f.result()
