@@ -11,7 +11,7 @@ sys.path.append(str(project_root))
 # Importar las funciones de los otros módulos
 from src.edges.cannyEdge import process_image_with_canny
 from src.segmentation.semanticSegmentation import process_canny_for_border_mask
-from src.segmentation.objectSegmentationVoronoiOtsu import process_labeled_images_folder
+from src.measurementes.measurements import process_labeled_images_folder
 from src.labeling.voronoiOtsuLabeling import process_border_masks_folder
 from src.config import (
     RAW_DATA_DIR,
