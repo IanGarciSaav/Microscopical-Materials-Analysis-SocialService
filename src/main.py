@@ -69,15 +69,15 @@ def main():
     for i, file_path in enumerate(image_files, 1):
 
         
-        # name = Path(file_path).stem
-        # print(f"\n--- Procesando imagen {i}/{len(image_files)}: {name} ---")
+        name = Path(file_path).stem
+        print(f"\n--- Procesando imagen {i}/{len(image_files)}: {name} ---")
         
-        # # Generar bordes Canny
-        # canny_output_path = process_image_with_canny(file_path, ruta_canny_salida)
+        # Generar bordes Canny
+        canny_output_path = process_image_with_canny(file_path, ruta_canny_salida)
         
-        # if canny_output_path is None:
-        #     print(f"  🚫 No se pudo generar bordes Canny para {name}. Saltando...")
-        #     continue
+        if canny_output_path is None:
+            print(f"  🚫 No se pudo generar bordes Canny para {name}. Saltando...")
+            continue
         
         # canny_files.append(canny_output_path)
         print("✅ Procesamiento de canny completado")
@@ -89,15 +89,15 @@ def main():
     border_files = []
     
     for i, canny_file_path in enumerate(canny_files, 1):
-        # name = Path(canny_file_path).stem
-        # print(f"\n--- Procesando imagen Canny {i}/{len(canny_files)}: {name} ---")
+        name = Path(canny_file_path).stem
+        print(f"\n--- Procesando imagen Canny {i}/{len(canny_files)}: {name} ---")
         
-        # # Generar máscara con borde
-        # border_output_path = process_canny_for_border_mask(canny_file_path, ruta_border_salida)
+        # Generar máscara con borde
+        border_output_path = process_canny_for_border_mask(canny_file_path, ruta_border_salida)
         
-        # if border_output_path is None:
-        #     print(f"  🚫 No se pudo generar máscara de borde para {name}. Saltando...")
-        #     continue
+        if border_output_path is None:
+            print(f"  🚫 No se pudo generar máscara de borde para {name}. Saltando...")
+            continue
         
         # border_files.append(border_output_path)
         print("✅ Procesamiento de máscara de borde completado")
