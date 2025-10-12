@@ -78,6 +78,10 @@ def hysteresis(img, weak=75, strong=255):
 
     return result
 
+# Parametros del Canny Edge Detector
+# sigma: desviación estándar del filtro Gaussiano
+# low_ratio: umbral inferior para la detección de bordes
+# high_ratio: umbral superior para la detección de bordes
 def canny_edge_detector(img, sigma=1.2, low_ratio=0.05, high_ratio=0.15):
     blurred = gaussian_filter(img, sigma=sigma)
     G, theta = sobel_filters(blurred)
